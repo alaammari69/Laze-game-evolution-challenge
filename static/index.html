@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Laser Maze Evolution</title>
+    <style>
+        :root {
+            color-scheme: dark;
+            --bg: #07070f;
+            --fg: #e8f6ff;
+            --c: #00f0ff;
+            --m: #ff2bd6
+        }
+
+        html, body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--fg);
+            font-family: ui-monospace, Menlo, Consolas, monospace
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 10px
+        }
+
+        h1 {
+            margin: 6px 0;
+            font-size: 20px;
+            letter-spacing: 3px;
+            color: var(--c);
+            text-shadow: 0 0 10px var(--c)
+        }
+
+        canvas {
+            max-width: 100%;
+            max-height: 75vh;
+            width: auto;
+            height: auto;
+            border: 2px solid var(--m);
+            box-shadow: 0 0 18px var(--m);
+            background: #000
+        }
+
+        #ui {
+            max-width: 672px;
+            text-align: center;
+            font-size: 13px;
+            line-height: 1.5
+        }
+
+        input, button {
+            font: inherit;
+            background: #111a;
+            color: var(--fg);
+            border: 1px solid var(--c);
+            padding: 6px 10px;
+            border-radius: 4px
+        }
+
+        button {
+            cursor: pointer;
+            background: var(--c);
+            color: #000;
+            font-weight: bold
+        }
+    </style>
+</head>
+<body>
+<h1>LASER MAZE EVOLUTION</h1>
+<canvas id="cv" width="672" height="432"></canvas>
+<div id="ui">
+    <div><input id="nick" maxlength="12" placeholder="Nickname">
+        <button id="go">START</button>
+    </div>
+    <div>Maze size: <input id="mw" type="number" min="9" max="61" step="2" value="21" style="width:60px"> ×
+        <input id="mh" type="number" min="9" max="61" step="2" value="13" style="width:60px"> tiles (odd, 9–61)
+    </div>
+    <div>Move: arrows / WASD · Shoot: SPACE · Reach the exit <b>E</b> before time runs out.<br>Doors look identical and
+        their effects change every 10 s.
+    </div>
+    <div id="lb"></div>
+</div>
+<script>
+    /* RENDERER ONLY. All rules live in game.py; this file sends inputs and draws snapshots.
+       To switch frameworks, rewrite just this file against the same WebSocket protocol. */
+    const T = 32, OFF = 16, cv = document.getElementById('cv'), g = cv.getContext('2d');
+    let S = null, ws = null, msg = '', msgT = 0, ended = true, held = [], ac;
+    const DIRS = {
+        ArrowUp: [0, -1],
+        w: [0, -1],
+        ArrowDown: [0, 1],
+        s: [0, 1],
+        ArrowLeft: [-1, 0],
+        a: [-1, 0],
+        ArrowRight: [1, 0],
+        d: [1, 0]
+    };
+    const SND = {
+        bonus: [880],
+        malus: [150],
+        rev: [200, .3, 'sawtooth'],
+        inv: [300, .3, 'triangle'],
+        tele: [1200, .2, 'sine'],
+        'time+': [700],
+        'time-': [120],
+        rapid: [1000, .2],
+        combo: [1500, .4, 'sine'],
+        shoot: [1800, .05, 'sawtooth'],
+        wall: [90, .2, 'sawtooth'],
+        trap: [70, .4, 'sawtooth'],
+        reroll: [120, .3, 'sawtooth'],
+        win: [1300, .5, 'sine'],
+        lose: [100, .6, 'sawtooth']
+    };
+
+    function beep(f, d = .1, t = 'square') {
+        try {
+            ac = ac || new AudioContext();
+            const o = ac.createOscillator(), v = ac.createGain();
+            o.type = t;
+            o.frequency.value = f;
+            v.gain.value = .06;
+            o.connect(v);
+            v.connect(ac.destination);
+            o.start();
+            o.stop(ac.currentTime + d)
+        } catch (e) {
+        }
+    }
+
+    const send = o => {
+        if (ws && ws.readyState == 1) ws.send(JSON.stringify(o))
+    };
+
+    function connect(then) {
+        ws = new WebSocket((location.protocol == 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+        ws.onopen = then;
+        ws.onmessage = e => {
+            S = JSON.parse(e.data);
+            if (cv.width != S.width * T || cv.height != S.height * T + OFF) {
+                cv.width = S.width * T;
+                cv.height = S.height * T + OFF
+            }  // size comes from the server
+            for (const ev of S.events) {
+                const s = SND[ev.k];
+                if (s) beep(...s);
+                if (ev.text) {
+                    msg = ev.text;
+                    msgT = performance.now() + 1800
+                }
+            }
+            if (S.status != 'playing' && !ended) {
+                ended = true;
+                setTimeout(showLB, 300)
+            }
+        };
+    }
+
+    document.getElementById('go').onclick = e => {
+        const nick = document.getElementById('nick').value.trim() || 'anon';
+        ended = false;
+        S = null;
+        e.target.blur();
+        const mw = +document.getElementById('mw').value, mh = +document.getElementById('mh').value;
+        const go = () => {
+            send({t: 'start', nick, width: mw, height: mh});
+            msg = 'GO!';
+            msgT = performance.now() + 1500
+        };
+        ws && ws.readyState == 1 ? go() : connect(go)
+    };
+    addEventListener('keydown', e => {
+        if (e.target.tagName == 'INPUT') return;
+        const k = e.key.length == 1 ? e.key.toLowerCase() : e.key;
+        if (DIRS[k]) {
+            e.preventDefault();
+            if (!held.includes(k)) held.push(k)
+        }
+        if (k == ' ' && e.target.tagName != 'INPUT') {
+            e.preventDefault();
+            send({t: 'shoot'})
+        }
+    });
+    addEventListener('keyup', e => {
+        const k = e.key.length == 1 ? e.key.toLowerCase() : e.key;
+        held = held.filter(h => h != k)
+    });
+    setInterval(() => {
+        if (S && S.status == 'playing' && held.length) {
+            const [dx, dy] = DIRS[held[held.length - 1]];
+            send({t: 'move', dx, dy})
+        }
+    }, 40);
+
+    async function showLB() {
+        let a = [];
+        try {
+            a = await (await fetch('/api/scores?limit=10')).json()
+        } catch (e) {
+        }
+        document.getElementById('lb').innerHTML = '<b>GLOBAL TOP 10</b><br>' + (a.map((r, i) => `${i + 1}. ${r.n} — ${r.s}`).join('<br>') || 'No scores yet')
+    }
+
+    function draw(now) {
+        g.fillStyle = '#050510';
+        g.fillRect(0, 0, cv.width, cv.height);
+        g.textAlign = 'left';
+        if (S) {
+            S.grid.forEach((row, y) => [...row].forEach((t, x) => {
+                const px = x * T, py = y * T + OFF;
+                if (t == '#') {
+                    g.fillStyle = '#14143a';
+                    g.fillRect(px, py, T, T);
+                    g.strokeStyle = '#3a3aff';
+                    g.strokeRect(px + .5, py + .5, T - 1, T - 1)
+                } else if (t == 'x' || t == 'y') {
+                    g.fillStyle = '#2a1030';
+                    g.fillRect(px, py, T, T);
+                    g.strokeStyle = '#ff2bd6';
+                    g.setLineDash([4, 3]);
+                    g.strokeRect(px + 3, py + 3, T - 6, T - 6);
+                    g.setLineDash([])
+                } else if (t == 'D') {
+                    const p = .5 + .5 * Math.sin(now / 200);
+                    g.fillStyle = `rgba(0,240,255,${.25 + .35 * p})`;
+                    g.fillRect(px + 4, py + 2, T - 8, T - 4);
+                    g.strokeStyle = '#00f0ff';
+                    g.strokeRect(px + 4.5, py + 2.5, T - 9, T - 5)
+                } else if (t == 'E') {
+                    g.fillStyle = '#39ff14';
+                    g.fillRect(px + 3, py + 3, T - 6, T - 6);
+                    g.fillStyle = '#000';
+                    g.font = 'bold 18px monospace';
+                    g.fillText('E', px + 10, py + 23)
+                }
+            }));
+            const b = S.beam;
+            if (b) {
+                g.strokeStyle = '#ff2b2b';
+                g.lineWidth = 3;
+                g.shadowColor = '#f00';
+                g.shadowBlur = 12;
+                g.beginPath();
+                g.moveTo(b.x1 * T + 16, b.y1 * T + OFF + 16);
+                g.lineTo(b.x2 * T + 16, b.y2 * T + OFF + 16);
+                g.stroke();
+                g.shadowBlur = 0;
+                g.lineWidth = 1
+            }
+            const p = S.player, f = S.face;
+            g.fillStyle = S.fx.rev > 0 ? '#ffe600' : '#ff2bd6';
+            g.shadowColor = g.fillStyle;
+            g.shadowBlur = 10;
+            g.beginPath();
+            g.arc(p.x * T + 16, p.y * T + OFF + 16, 10, 0, 7);
+            g.fill();
+            g.shadowBlur = 0;
+            g.fillStyle = '#fff';
+            g.fillRect(p.x * T + 14 + f.x * 9, p.y * T + OFF + 14 + f.y * 9, 4, 4);
+            g.fillStyle = '#00f0ff';
+            g.font = '13px monospace';
+            g.fillText(`SCORE ${S.score}   TIME ${S.time_left.toFixed(1)}   ${S.fx.rev > 0 ? '[REV] ' : ''}${S.fx.inv > 0 ? '[INV] ' : ''}${S.fx.rapid > 0 ? '[RAPID]' : ''}`, 6, 12)
+        }
+        let text = null;
+        if (!S) text = 'Enter a nickname and press START';
+        else if (S.status == 'won') text = `EXIT! ${S.score} + time bonus ${S.bonus} = ${S.final}`;
+        else if (S.status == 'lost') text = `TIME’S UP — score ${S.score}`;
+        else if (now < msgT) text = msg;
+        if (text) {
+            g.textAlign = 'center';
+            g.font = 'bold 20px monospace';
+            g.fillStyle = '#ffe600';
+            g.shadowColor = '#000';
+            g.shadowBlur = 6;
+            g.fillText(text, cv.width / 2, S && S.status == 'playing' ? 60 : cv.height / 2);
+            g.shadowBlur = 0
+        }
+        requestAnimationFrame(draw)
+    }
+
+    showLB();
+    requestAnimationFrame(draw);
+</script>
+</body>
+</html>
