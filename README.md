@@ -1,5 +1,7 @@
 # Laser Maze Evolution — Nuit de l'Info 2026 (défi Lasergame Evolution)
 
+# deployed link: https://laze-game-evolution-challenge-2.onrender.com/
+
 Labyrinthe néon en 2.5D : traversez des portes aux effets cachés qui changent avec le temps, tirez sur les murs pour créer des raccourcis, évitez (ou abattez) les ennemis, et trouvez la sortie avant la fin du chrono.
 
 > L'hébergement gratuit s'endort après inactivité : la première ouverture peut prendre ~1 minute. Merci de patienter.
