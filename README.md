@@ -2,11 +2,6 @@
 
 Labyrinthe néon en 2.5D : traversez des portes aux effets cachés qui changent avec le temps, tirez sur les murs pour créer des raccourcis, évitez (ou abattez) les ennemis, et trouvez la sortie avant la fin du chrono.
 
-## Liens
-- **Jeu (page à ouvrir)** : <<À REMPLIR : URL Render, ex. https://laser-maze-evolution.onrender.com>>
-- **Code (Git)** : <<À REMPLIR : lien GitHub/GitLab>>
-- Version 2D alternative : `<URL>/index.html`
-
 > L'hébergement gratuit s'endort après inactivité : la première ouverture peut prendre ~1 minute. Merci de patienter.
 
 ## Comment jouer (procédure)
