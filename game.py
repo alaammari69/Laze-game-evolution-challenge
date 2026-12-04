@@ -2,6 +2,7 @@
 import math
 import random
 from collections import deque
+from dataclasses import dataclass, field
 
 DEFAULT_W, DEFAULT_H = 21, 13      # maze size in tiles
 MIN_SIZE, MAX_SIZE = 9, 61         # allowed range (always odd, the carver needs it)
@@ -11,6 +12,13 @@ LABELS = {"bonus": "+100 pts", "malus": "-50 pts", "rev": "CONTROLS REVERSED",
           "time-": "-6 s", "rapid": "RAPID FIRE"}
 START_TIME, MOVE_CD, SHOT_CD, RAPID_CD, REROLL_EVERY = 90.0, 0.12, 0.35, 0.12, 10.0
 DIRS4 = ((1, 0), (-1, 0), (0, 1), (0, -1))
+
+# enemies
+ENEMY_STEP = {"chaser": 0.34, "patrol": 0.45}   # seconds per tile (player: 0.12)
+AGGRO_DIST = 9                                  # chasers hunt when path-distance <= this
+HIT_PENALTY, KILL_BONUS = 75, 50
+HIT_INVULN, STUN, RESPAWN = 1.5, 1.0, 8.0
+MAX_ENEMIES = 30
 
 
 def clamp_size(v, default):
@@ -70,8 +78,19 @@ def gen_maze(rng, w=DEFAULT_W, h=DEFAULT_H, doors=None, walls=None, loops=None):
     return m
 
 
+@dataclass
+class Enemy:
+    x: int
+    y: int
+    kind: str                                   # "chaser" | "patrol"
+    cd: float = 0.0                             # time until next step
+    stun: float = 0.0
+    aggro: bool = False
+    path: list = field(default_factory=list)    # patrol: precomputed shortest path
+
+
 class Game:
-    def __init__(self, seed=None, width=DEFAULT_W, height=DEFAULT_H):
+    def __init__(self, seed=None, width=DEFAULT_W, height=DEFAULT_H, enemies=None):
         self.rng = random.Random(seed)
         self.w, self.h = clamp_size(width, DEFAULT_W), clamp_size(height, DEFAULT_H)
         self.grid = gen_maze(self.rng, self.w, self.h)
@@ -87,6 +106,16 @@ class Game:
         self.hist, self.events, self.beam = [], [], None
         self.cd_move = self.cd_shot = 0.0
         self.since_roll = 0.0
+        # enemies live on the maze graph (nodes = walkable tiles, edges = 4-neighbours)
+        self._ver = 0                                   # bumped when walls get destroyed
+        self._flow_key, self._flow_d = None, {}
+        self.hit_cd, self.respawns, self.enemies = 0.0, [], []
+        try:
+            n = int(enemies)
+        except (TypeError, ValueError):
+            n = max(2, self.w * self.h // 90)           # 3 at the default size
+        for i in range(max(0, min(MAX_ENEMIES, n))):
+            self._spawn("chaser" if i % 2 == 0 else "patrol")
 
     # ---- helpers -------------------------------------------------------
     def _roll(self):
@@ -97,6 +126,96 @@ class Game:
 
     def _cell(self, x, y):
         return self.grid[y][x] if 0 <= y < self.h and 0 <= x < self.w else None
+
+    # ---- graph / enemies -----------------------------------------------
+    def _walkable(self, x, y):
+        c = self._cell(x, y)
+        return c is not None and c not in "#xyE"       # doors are walkable for enemies
+
+    def _neighbors(self, x, y):
+        for dx, dy in DIRS4:
+            if self._walkable(x + dx, y + dy):
+                yield (x + dx, y + dy)
+
+    def bfs(self, src):
+        """Breadth-first search: shortest-path distance and parent for every reachable tile."""
+        dist, parent, q = {src: 0}, {src: None}, deque([src])
+        while q:
+            u = q.popleft()
+            for v in self._neighbors(*u):
+                if v not in dist:
+                    dist[v], parent[v] = dist[u] + 1, u
+                    q.append(v)
+        return dist, parent
+
+    def _flow(self):
+        """Distance-to-player map (one BFS shared by ALL chasers), cached until the
+        player changes tile or the graph changes."""
+        key = (self.px, self.py, self._ver)
+        if key != self._flow_key:
+            self._flow_key, self._flow_d = key, self.bfs((self.px, self.py))[0]
+        return self._flow_d
+
+    def _spawn(self, kind):
+        d, _ = self.bfs((self.px, self.py))
+        taken = {(e.x, e.y) for e in self.enemies}
+        far = max(d.values())
+        cand = [p for p, v in d.items() if v >= min(10, far // 2) and p not in taken]
+        if cand:
+            x, y = self.rng.choice(cand)
+            self.enemies.append(Enemy(x, y, kind, cd=self.rng.random() * ENEMY_STEP[kind]))
+
+    def _enemy_at(self, x, y):
+        return next((e for e in self.enemies if e.x == x and e.y == y), None)
+
+    def _check_hit(self):
+        if self.hit_cd > 0 or self.status != "playing":
+            return
+        e = self._enemy_at(self.px, self.py)
+        if e:
+            self.score -= HIT_PENALTY
+            self.hit_cd, e.stun = HIT_INVULN, STUN
+            self._ev("hit", f"ENEMY HIT! -{HIT_PENALTY}")
+
+    def _patrol_path(self, e):
+        """Pick a random waypoint and return the shortest path to it (via BFS parents)."""
+        dist, parent = self.bfs((e.x, e.y))
+        far = [p for p, v in dist.items() if 5 <= v <= 20] or [p for p, v in dist.items() if v > 0]
+        if not far:
+            return []
+        node, path = self.rng.choice(far), []
+        while parent[node] is not None:
+            path.append(node)
+            node = parent[node]
+        return path[::-1]
+
+    def _update_enemies(self, dt):
+        self.hit_cd = max(0.0, self.hit_cd - dt)
+        for r in self.respawns[:]:
+            r[0] -= dt
+            if r[0] <= 0:
+                self.respawns.remove(r)
+                self._spawn(r[1])
+        flow = self._flow()
+        for e in self.enemies:
+            e.stun = max(0.0, e.stun - dt)
+            e.cd -= dt
+            if e.stun > 0 or e.cd > 0:
+                continue
+            e.cd = ENEMY_STEP[e.kind]
+            d = flow.get((e.x, e.y))
+            e.aggro = e.kind == "chaser" and d is not None and d <= AGGRO_DIST
+            if e.aggro:                                 # descend the distance field
+                taken = {(o.x, o.y) for o in self.enemies if o is not e}
+                opts = [p for p in self._neighbors(e.x, e.y) if p not in taken and flow.get(p, 1e9) < d]
+                if opts:
+                    e.x, e.y = min(opts, key=lambda p: flow[p])
+            else:                                       # follow a shortest path to a waypoint
+                if not e.path:
+                    e.path = self._patrol_path(e)
+                if e.path:
+                    e.x, e.y = e.path.pop(0)
+        self._check_hit()
 
     # ---- player actions ------------------------------------------------
     def move(self, dx, dy):
@@ -115,6 +234,7 @@ class Game:
             self._open_door(nx, ny)
         elif t == 'E':
             self._finish(True)
+        self._check_hit()
 
     def shoot(self):
         if self.status != "playing" or self.cd_shot > 0:
@@ -127,12 +247,21 @@ class Game:
             t = self._cell(x, y)
             if t is None or t in "#DE":
                 break
+            en = self._enemy_at(x, y)
+            if en:                                      # laser hits the first enemy in line
+                self.enemies.remove(en)
+                self.respawns.append([RESPAWN, en.kind])
+                self.score += KILL_BONUS
+                self._ev("kill", f"ENEMY DOWN +{KILL_BONUS}")
+                break
             if t == 'x':
                 self.grid[y][x] = '.'
+                self._ver += 1
                 self._ev("wall", "WALL DESTROYED")
                 break
             if t == 'y':
                 self.grid[y][x] = '.'
+                self._ver += 1
                 self.time_left -= 5
                 self._ev("trap", "TRAP! -5 s")
                 break
@@ -193,6 +322,7 @@ class Game:
             self.since_roll = 0
             self.doors = {p: self._roll() for p in self.doors}
             self._ev("reroll", "DOORS SHIFTED!")
+        self._update_enemies(dt)
         if self.time_left <= 0:
             self._finish(False)
 
@@ -205,4 +335,6 @@ class Game:
                 "score": self.score, "time_left": round(max(0, self.time_left), 1),
                 "fx": {k: round(v, 1) for k, v in self.fx.items()},
                 "status": self.status, "bonus": self.bonus, "final": self.final,
-                "beam": self.beam, "events": ev}
+                "beam": self.beam, "events": ev, "invuln": self.hit_cd > 0,
+                "enemies": [{"x": e.x, "y": e.y, "kind": e.kind, "stun": e.stun > 0, "aggro": e.aggro}
+                            for e in self.enemies]}

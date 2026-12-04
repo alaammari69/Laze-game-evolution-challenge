@@ -36,7 +36,7 @@ def top_scores(limit: int = 10):
 
 @app.websocket("/ws")
 async def ws(sock: WebSocket):
-    """Protocol  client->server: {t:'start',nick,width?,height?} {t:'move',dx,dy} {t:'shoot'}
+    """Protocol  client->server: {t:'start',nick,width?,height?,enemies?} {t:'move',dx,dy} {t:'shoot'}
                  server->client: snapshot dict (see Game.snapshot) ~20x per second."""
     await sock.accept()
     st = {"game": None, "nick": "anon", "saved": False, "sent_end": False}
@@ -62,7 +62,8 @@ async def ws(sock: WebSocket):
             m = await sock.receive_json()
             g, t = st["game"], m.get("t")
             if t == "start":
-                st.update(game=Game(width=m.get("width"), height=m.get("height")), saved=False, sent_end=False,
+                st.update(game=Game(width=m.get("width"), height=m.get("height"),
+                                     enemies=m.get("enemies")), saved=False, sent_end=False,
                           nick=re.sub(r"[^\w \-]", "", str(m.get("nick", "anon")))[:12].strip() or "anon")
             elif g and t == "move" and m.get("dx") in (-1, 0, 1) and m.get("dy") in (-1, 0, 1) \
                     and abs(m["dx"]) + abs(m["dy"]) == 1:

@@ -3,14 +3,15 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Laser Maze Evolution</title>
+    <title>Laser Maze Evolution 2.5D</title>
     <style>
         :root {
             color-scheme: dark;
             --bg: #07070f;
             --fg: #e8f6ff;
             --c: #00f0ff;
-            --m: #ff2bd6
+            --m: #ff2bd6;
+            --panel: #0d0d22
         }
 
         html, body {
@@ -21,39 +22,102 @@
         }
 
         body {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            padding: 10px
+            padding: 10px 14px
         }
 
         h1 {
-            margin: 6px 0;
+            margin: 4px 0 10px;
             font-size: 20px;
             letter-spacing: 3px;
             color: var(--c);
             text-shadow: 0 0 10px var(--c)
         }
 
-        canvas {
-            max-width: 100%;
-            max-height: 75vh;
-            width: auto;
-            height: auto;
-            border: 2px solid var(--m);
-            box-shadow: 0 0 18px var(--m);
-            background: #000
+        #layout {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 14px;
+            align-items: flex-start;
+            justify-content: flex-start
         }
 
-        #ui {
-            max-width: 672px;
+        #view {
+            box-sizing: border-box;
+            position: relative;
+            flex: 0 0 auto;
+            aspect-ratio: 16/10;
+            width: min(calc(100vw - 28px - 340px - 14px), calc((100dvh - 84px) * 1.6));
+            border: 2px solid var(--m);
+            box-shadow: 0 0 18px var(--m);
+            background: #000;
+            overflow: hidden
+        }
+
+        #view canvas {
+            display: block;
+            width: 100%;
+            height: 100%
+        }
+
+        #hud {
+            position: absolute;
+            left: 8px;
+            top: 6px;
+            font-size: 14px;
+            color: var(--c);
+            text-shadow: 0 0 6px #000;
+            pointer-events: none
+        }
+
+        #msg {
+            position: absolute;
+            left: 0;
+            right: 0;
+            top: 50%;
             text-align: center;
-            font-size: 13px;
-            line-height: 1.5
+            font-size: clamp(16px, 3vw, 26px);
+            font-weight: bold;
+            color: #ffe600;
+            text-shadow: 0 0 8px #000, 0 0 3px #000;
+            pointer-events: none
+        }
+
+        #side {
+            flex: 0 0 340px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px
+        }
+
+        .card {
+            background: var(--panel);
+            border: 1px solid #1d2a4a;
+            border-radius: 8px;
+            padding: 10px 12px;
+            box-shadow: 0 0 10px #00f0ff14
+        }
+
+        .card h2 {
+            margin: 0 0 8px;
+            font-size: 12px;
+            letter-spacing: 2px;
+            color: var(--m);
+            text-transform: uppercase
+        }
+
+        .row {
+            display: flex;
+            gap: 8px
+        }
+
+        .row input {
+            flex: 1;
+            min-width: 0
         }
 
         input, button {
             font: inherit;
+            font-size: 13px;
             background: #111a;
             color: var(--fg);
             border: 1px solid var(--c);
@@ -67,28 +131,157 @@
             color: #000;
             font-weight: bold
         }
+
+        #diff {
+            display: grid;
+            grid-template-columns:repeat(4, 1fr);
+            gap: 6px
+        }
+
+        #diff button {
+            background: transparent;
+            color: var(--fg);
+            border-color: #2a4a6a;
+            padding: 6px 2px;
+            font-size: 12px
+        }
+
+        #diff button.on {
+            background: var(--c);
+            color: #000;
+            border-color: var(--c);
+            box-shadow: 0 0 10px var(--c)
+        }
+
+        #diffinfo {
+            margin-top: 8px;
+            font-size: 12px;
+            color: #9fc4d8
+        }
+
+        #custom {
+            display: none;
+            margin-top: 8px;
+            grid-template-columns:repeat(3, 1fr);
+            gap: 6px
+        }
+
+        #custom label {
+            display: flex;
+            flex-direction: column;
+            font-size: 11px;
+            gap: 3px;
+            color: #9fc4d8
+        }
+
+        #custom input {
+            width: 100%;
+            box-sizing: border-box
+        }
+
+        .opt {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            margin: 4px 0
+        }
+
+        .help {
+            font-size: 12px;
+            line-height: 1.6;
+            color: #b8d4e4
+        }
+
+        #lb .lbrow {
+            display: grid;
+            grid-template-columns:24px 1fr auto;
+            gap: 6px;
+            font-size: 13px;
+            padding: 2px 0;
+            border-bottom: 1px solid #151f38
+        }
+
+        #lb .lbrow:nth-child(1) {
+            color: #ffe600
+        }
+
+        #lb .lbrow span:last-child {
+            color: var(--c)
+        }
+
+        #lb .none {
+            font-size: 12px;
+            color: #7d93a3
+        }
+
+        @media (max-width: 980px) {
+            #view {
+                width: min(calc(100vw - 28px), calc((100dvh - 84px) * 1.6))
+            }
+
+            #side {
+                flex-basis: 100%
+            }
+        }
     </style>
+    <script type="importmap">
+        {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+    </script>
+    <!-- offline option: run fetch_three.py, then use "./vendor/three/three.module.js" and "./vendor/three/addons/" above -->
 </head>
 <body>
-<h1>LASER MAZE EVOLUTION</h1>
-<canvas id="cv" width="672" height="432"></canvas>
-<div id="ui">
-    <div><input id="nick" maxlength="12" placeholder="Nickname">
-        <button id="go">START</button>
+<h1>LASER MAZE EVOLUTION · 2.5D</h1>
+<div id="layout">
+    <div id="view">
+        <div id="hud"></div>
+        <div id="msg">Enter a nickname and press START</div>
     </div>
-    <div>Maze size: <input id="mw" type="number" min="9" max="61" step="2" value="21" style="width:60px"> ×
-        <input id="mh" type="number" min="9" max="61" step="2" value="13" style="width:60px"> tiles (odd, 9–61)
-    </div>
-    <div>Move: arrows / WASD · Shoot: SPACE · Reach the exit <b>E</b> before time runs out.<br>Doors look identical and
-        their effects change every 10 s.
-    </div>
-    <div id="lb"></div>
+    <aside id="side">
+        <section class="card"><h2>Player</h2>
+            <div class="row"><input id="nick" maxlength="12" placeholder="Nickname">
+                <button id="go">START</button>
+            </div>
+        </section>
+        <section class="card"><h2>Difficulty</h2>
+            <div id="diff">
+                <button data-d="easy">Easy</button>
+                <button data-d="medium">Medium</button>
+                <button data-d="hard">Hard</button>
+                <button data-d="custom">Custom</button>
+            </div>
+            <div id="diffinfo"></div>
+            <div id="custom">
+                <label>Width<input id="mw" type="number" min="9" max="61" step="2" value="21"></label>
+                <label>Height<input id="mh" type="number" min="9" max="61" step="2" value="13"></label>
+                <label>Enemies<input id="me" type="number" min="0" max="30" value="3"></label>
+            </div>
+        </section>
+        <section class="card"><h2>Options</h2>
+            <label class="opt"><input id="musicon" type="checkbox" checked> Music</label>
+            <label class="opt"><input id="fxon" type="checkbox" checked> Glow</label>
+            <label class="opt"><input id="follow" type="checkbox"> Follow cam</label></section>
+        <section class="card"><h2>How to play</h2>
+            <div class="help">Move: arrows / WASD<br>Shoot: SPACE<br>Reach the exit before time runs out. Doors look
+                identical and their effects change every 10 s.
+            </div>
+        </section>
+        <section class="card"><h2>Top 10</h2>
+            <div id="lb"></div>
+        </section>
+    </aside>
 </div>
-<script>
-    /* RENDERER ONLY. All rules live in game.py; this file sends inputs and draws snapshots.
-       To switch frameworks, rewrite just this file against the same WebSocket protocol. */
-    const T = 32, OFF = 16, cv = document.getElementById('cv'), g = cv.getContext('2d');
-    let S = null, ws = null, msg = '', msgT = 0, ended = true, held = [], ac;
+<script type="module">
+    /* RENDERER ONLY (three.js). All rules live in game.py; this file sends inputs and draws snapshots.
+       Same WebSocket protocol as index.html. 1 tile = 1 world unit; maze is centred on the origin. */
+    import * as THREE from 'three';
+    import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+    import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+    import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+    import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+
+    /* ---------- network / input / sound (same contract as the 2D client) ---------- */
+    let S = null, ws = null, ended = true, held = [], ac, msgUntil = 0, msgText = '';
     const DIRS = {
         ArrowUp: [0, -1],
         w: [0, -1],
@@ -113,6 +306,8 @@
         wall: [90, .2, 'sawtooth'],
         trap: [70, .4, 'sawtooth'],
         reroll: [120, .3, 'sawtooth'],
+        hit: [140, .25, 'sawtooth'],
+        kill: [600, .1, 'triangle'],
         win: [1300, .5, 'sine'],
         lose: [100, .6, 'sawtooth']
     };
@@ -135,22 +330,40 @@
     const send = o => {
         if (ws && ws.readyState == 1) ws.send(JSON.stringify(o))
     };
+    const $ = id => document.getElementById(id);
+    const music=new Audio('./music.mp3');
+    music.loop=true;      // repeat until the game ends
+    music.volume=.4;      // 0 to 1
+    /* difficulty presets: UI only, they just fill the start-message parameters (width, height, enemies) */
+    const PRESETS = {easy: [17, 11, 2], medium: [21, 13, 3], hard: [31, 19, 8]};
+
+    function setDiff(d) {
+        document.querySelectorAll('#diff button').forEach(b => b.classList.toggle('on', b.dataset.d == d));
+        if (PRESETS[d]) {
+            [$('mw').value, $('mh').value, $('me').value] = PRESETS[d]
+        }
+        $('custom').style.display = d == 'custom' ? 'grid' : 'none';
+        $('diffinfo').textContent = d == 'custom' ? 'Odd sizes 9–61, enemies 0–30' : `${PRESETS[d][0]} × ${PRESETS[d][1]} tiles · ${PRESETS[d][2]} enemies`;
+    }
+
+    document.querySelectorAll('#diff button').forEach(b => b.onclick = () => {
+        setDiff(b.dataset.d);
+        b.blur()
+    });
+    setDiff('medium');
 
     function connect(then) {
         ws = new WebSocket((location.protocol == 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
         ws.onopen = then;
         ws.onmessage = e => {
             S = JSON.parse(e.data);
-            if (cv.width != S.width * T || cv.height != S.height * T + OFF) {
-                cv.width = S.width * T;
-                cv.height = S.height * T + OFF
-            }  // size comes from the server
+            onSnapshot();
             for (const ev of S.events) {
                 const s = SND[ev.k];
                 if (s) beep(...s);
                 if (ev.text) {
-                    msg = ev.text;
-                    msgT = performance.now() + 1800
+                    msgText = ev.text;
+                    msgUntil = performance.now() + 1800
                 }
             }
             if (S.status != 'playing' && !ended) {
@@ -159,17 +372,17 @@
             }
         };
     }
-
-    document.getElementById('go').onclick = e => {
-        const nick = document.getElementById('nick').value.trim() || 'anon';
+    $('musicon').onchange=e=>{music.muted=!e.target.checked};
+    $('go').onclick = e => {
+        music.currentTime=0;music.play().catch(()=>{});
+        const nick = $('nick').value.trim() || 'anon', mw = +$('mw').value, mh = +$('mh').value, en = $('me').value;
         ended = false;
         S = null;
         e.target.blur();
-        const mw = +document.getElementById('mw').value, mh = +document.getElementById('mh').value;
         const go = () => {
-            send({t: 'start', nick, width: mw, height: mh});
-            msg = 'GO!';
-            msgT = performance.now() + 1500
+            send({t: 'start', nick, width: mw, height: mh, enemies: en === '' ? undefined : +en});
+            msgText = 'GO!';
+            msgUntil = performance.now() + 1500
         };
         ws && ws.readyState == 1 ? go() : connect(go)
     };
@@ -180,7 +393,7 @@
             e.preventDefault();
             if (!held.includes(k)) held.push(k)
         }
-        if (k == ' ' && e.target.tagName != 'INPUT') {
+        if (k == ' ') {
             e.preventDefault();
             send({t: 'shoot'})
         }
@@ -202,88 +415,382 @@
             a = await (await fetch('/api/scores?limit=10')).json()
         } catch (e) {
         }
-        document.getElementById('lb').innerHTML = '<b>GLOBAL TOP 10</b><br>' + (a.map((r, i) => `${i + 1}. ${r.n} — ${r.s}`).join('<br>') || 'No scores yet')
+        const rows = a.map((r, i) => {
+            const d = document.createElement('div');
+            d.className = 'lbrow';
+            for (const t of [i + 1, r.n, r.s]) {
+                const sp = document.createElement('span');
+                sp.textContent = t;
+                d.append(sp)
+            }
+            return d
+        });
+        if (!rows.length) {
+            const n = document.createElement('div');
+            n.className = 'none';
+            n.textContent = 'No scores yet';
+            rows.push(n)
+        }
+        $('lb').replaceChildren(...rows)
     }
 
-    function draw(now) {
-        g.fillStyle = '#050510';
-        g.fillRect(0, 0, cv.width, cv.height);
-        g.textAlign = 'left';
-        if (S) {
-            S.grid.forEach((row, y) => [...row].forEach((t, x) => {
-                const px = x * T, py = y * T + OFF;
-                if (t == '#') {
-                    g.fillStyle = '#14143a';
-                    g.fillRect(px, py, T, T);
-                    g.strokeStyle = '#3a3aff';
-                    g.strokeRect(px + .5, py + .5, T - 1, T - 1)
-                } else if (t == 'x' || t == 'y') {
-                    g.fillStyle = '#2a1030';
-                    g.fillRect(px, py, T, T);
-                    g.strokeStyle = '#ff2bd6';
-                    g.setLineDash([4, 3]);
-                    g.strokeRect(px + 3, py + 3, T - 6, T - 6);
-                    g.setLineDash([])
-                } else if (t == 'D') {
-                    const p = .5 + .5 * Math.sin(now / 200);
-                    g.fillStyle = `rgba(0,240,255,${.25 + .35 * p})`;
-                    g.fillRect(px + 4, py + 2, T - 8, T - 4);
-                    g.strokeStyle = '#00f0ff';
-                    g.strokeRect(px + 4.5, py + 2.5, T - 9, T - 5)
-                } else if (t == 'E') {
-                    g.fillStyle = '#39ff14';
-                    g.fillRect(px + 3, py + 3, T - 6, T - 6);
-                    g.fillStyle = '#000';
-                    g.font = 'bold 18px monospace';
-                    g.fillText('E', px + 10, py + 23)
+    /* ---------- three.js scene ---------- */
+    const view = $('view');
+    const renderer = new THREE.WebGLRenderer({antialias: true});
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    view.prepend(renderer.domElement);
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x050510);
+    const camera = new THREE.PerspectiveCamera(45, 16 / 10, .1, 100);
+    const CAM_UP = 11, CAM_BACK = 7;                       // follow mode: tilt ≈ 32° from vertical
+    const TILT = THREE.MathUtils.degToRad(12);
+    let camDist = 22;   // fit mode: almost straight down
+    scene.add(new THREE.AmbientLight(0x7078ff, .55));
+    const sun = new THREE.DirectionalLight(0xb8c4ff, .8);
+    sun.position.set(-4, 10, 6);
+    scene.add(sun);
+
+    const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(960, 600, {
+        type: THREE.HalfFloatType,
+        samples: 4
+    }));
+    composer.addPass(new RenderPass(scene, camera));
+    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .2, .3, .3);
+    composer.addPass(bloom);
+    composer.addPass(new OutputPass());
+
+    function resize() {
+        const w = view.clientWidth, h = view.clientHeight;
+        renderer.setSize(w, h, false);
+        composer.setSize(w, h);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix()
+    }
+
+    new ResizeObserver(resize).observe(view);
+    resize();
+
+    const COL = {
+        wall: 0x161650,
+        wallCap: 0x19c8ff,
+        brk: 0x2a0f38,
+        brkCap: 0xff2bd6,
+        door: 0x00f0ff,
+        exit: 0x39ff14,
+        chaser: 0xff3b3b,
+        patrol: 0xb44bff,
+        player: 0xff2bd6,
+        rev: 0xffe600,
+        beam: 0xff2b2b
+    };
+    const GEO = {box: new THREE.BoxGeometry(1, 1, 1)};
+    const MAT = {
+        wall: new THREE.MeshLambertMaterial({color: COL.wall}),
+        wallCap: new THREE.MeshBasicMaterial({color: COL.wallCap}),
+        brk: new THREE.MeshLambertMaterial({color: COL.brk}),
+        brkCap: new THREE.MeshBasicMaterial({color: COL.brkCap}),
+        door: new THREE.MeshBasicMaterial({color: COL.door, transparent: true, opacity: .4, depthWrite: false}),
+        doorLine: new THREE.LineBasicMaterial({color: COL.door}),
+    };
+
+    function haloTex() {
+        const c = document.createElement('canvas');
+        c.width = c.height = 128;
+        const g = c.getContext('2d');
+        const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+        r.addColorStop(0, 'rgba(255,255,255,1)');
+        r.addColorStop(.3, 'rgba(255,255,255,.3)');
+        r.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = r;
+        g.fillRect(0, 0, 128, 128);
+        return new THREE.CanvasTexture(c)
+    }
+
+    const HALO = haloTex();
+
+    function halo(color, scale, op = .6) {
+        const s = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: HALO,
+            color,
+            blending: THREE.AdditiveBlending,
+            transparent: true,
+            depthWrite: false,
+            opacity: op
+        }));
+        s.scale.set(scale, scale, 1);
+        return s
+    }
+
+    const doorEdges = new THREE.EdgesGeometry(new THREE.BoxGeometry(.78, .9, .78));
+
+    let world = null, gridKey = '', W = 0, H = 0, doorMeshes = [], exitMesh = null;
+
+    function fitDist() {
+        const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));   // distance at which the whole maze fits the view
+        return Math.max(8, (H * 1.12 + 2) / (2 * t), (W * 1.12 + 2) / (2 * t * camera.aspect))
+    }
+
+    function fitCamera(dt) {
+        camDist += (fitDist() - camDist) * (1 - Math.exp(-dt * 5));
+        camera.position.set(0, Math.cos(TILT) * camDist, Math.sin(TILT) * camDist);
+        camera.lookAt(0, 0, 0)
+    }
+
+    const wx = x => x + .5 - W / 2, wz = y => y + .5 - H / 2;               // tile -> world
+
+    function floorTexture() {
+        const c = document.createElement('canvas');
+        c.width = c.height = 64;
+        const g = c.getContext('2d');
+        g.fillStyle = '#06061a';
+        g.fillRect(0, 0, 64, 64);
+        g.strokeStyle = 'rgba(0,240,255,.2)';
+        g.lineWidth = 2;
+        g.strokeRect(0, 0, 64, 64);
+        const t = new THREE.CanvasTexture(c);
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = 4;
+        return t
+    }
+
+    const FLOORTEX = floorTexture();
+
+    let curGrid = [];
+    const isT = chars => (x, y) => {
+        const r = curGrid[y];
+        return r !== undefined && r[x] !== undefined && chars.includes(r[x])
+    };
+
+    function blocks(cells, h, mat, edgeMat, group, same) {
+        if (!cells.length) return;
+        const d = new THREE.Object3D(), strips = [];
+        const body = new THREE.InstancedMesh(GEO.box, mat, cells.length);
+        cells.forEach(([x, y], i) => {
+            d.position.set(wx(x), h / 2, wz(y));
+            d.scale.set(.98, h, .98);
+            d.updateMatrix();
+            body.setMatrixAt(i, d.matrix);
+            for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) if (!same(x + dx, y + dy)) strips.push([x, y, dx, dy])
+        });
+        group.add(body);
+        if (!strips.length) return;
+        const edge = new THREE.InstancedMesh(GEO.box, edgeMat, strips.length);
+        strips.forEach(([x, y, dx, dy], i) => {
+            d.position.set(wx(x) + dx * .5, h + .04, wz(y) + dy * .5);
+            d.scale.set(dx ? .09 : 1.09, .08, dx ? 1.09 : .09);
+            d.updateMatrix();
+            edge.setMatrixAt(i, d.matrix)
+        });
+        group.add(edge);
+    }
+
+    function buildWorld(grid) {
+        curGrid = grid;
+        if (world) {
+            scene.remove(world);
+            world.traverse(o => {
+                if (o.isInstancedMesh) o.dispose();
+                if (o.isLineSegments && o.geometry !== doorEdges) {
+                    o.geometry.dispose();
+                    o.material.dispose()
                 }
-            }));
-            const b = S.beam;
-            if (b) {
-                g.strokeStyle = '#ff2b2b';
-                g.lineWidth = 3;
-                g.shadowColor = '#f00';
-                g.shadowBlur = 12;
-                g.beginPath();
-                g.moveTo(b.x1 * T + 16, b.y1 * T + OFF + 16);
-                g.lineTo(b.x2 * T + 16, b.y2 * T + OFF + 16);
-                g.stroke();
-                g.shadowBlur = 0;
-                g.lineWidth = 1
-            }
-            const p = S.player, f = S.face;
-            g.fillStyle = S.fx.rev > 0 ? '#ffe600' : '#ff2bd6';
-            g.shadowColor = g.fillStyle;
-            g.shadowBlur = 10;
-            g.beginPath();
-            g.arc(p.x * T + 16, p.y * T + OFF + 16, 10, 0, 7);
-            g.fill();
-            g.shadowBlur = 0;
-            g.fillStyle = '#fff';
-            g.fillRect(p.x * T + 14 + f.x * 9, p.y * T + OFF + 14 + f.y * 9, 4, 4);
-            g.fillStyle = '#00f0ff';
-            g.font = '13px monospace';
-            g.fillText(`SCORE ${S.score}   TIME ${S.time_left.toFixed(1)}   ${S.fx.rev > 0 ? '[REV] ' : ''}${S.fx.inv > 0 ? '[INV] ' : ''}${S.fx.rapid > 0 ? '[RAPID]' : ''}`, 6, 12)
+            });
+            if (world.userData.floorGeo) world.userData.floorGeo.dispose()
         }
-        let text = null;
+        world = new THREE.Group();
+        doorMeshes = [];
+        exitMesh = null;
+        const cells = {'#': [], x: [], D: [], E: []};
+        grid.forEach((row, y) => [...row].forEach((t, x) => {
+            if (t == 'y') t = 'x';
+            if (cells[t]) cells[t].push([x, y])
+        }));
+        const tex = FLOORTEX;
+        tex.repeat.set(W, H);
+        const fg = new THREE.PlaneGeometry(W, H);
+        world.userData.floorGeo = fg;
+        const floor = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({map: tex}));
+        floor.rotation.x = -Math.PI / 2;
+        world.add(floor);
+        blocks(cells['#'], 1, MAT.wall, MAT.wallCap, world, isT('#'));
+        blocks(cells.x, .8, MAT.brk, MAT.brkCap, world, isT('xy'));       // breakable walls (traps look identical, on purpose)
+        for (const [x, y] of cells.D) {
+            const m = new THREE.Mesh(GEO.box, MAT.door);
+            m.scale.set(.76, .9, .76);
+            m.position.set(wx(x), .45, wz(y));
+            const l = new THREE.LineSegments(doorEdges, MAT.doorLine);
+            l.position.copy(m.position);
+            world.add(m, l);
+            doorMeshes.push(m)
+        }
+        if (cells.E.length) {
+            const [x, y] = cells.E[0];
+            exitMesh = new THREE.Mesh(new THREE.TorusGeometry(.34, .07, 8, 24), new THREE.MeshBasicMaterial({color: COL.exit}));
+            exitMesh.position.set(wx(x), .5, wz(y));
+            exitMesh.add(halo(COL.exit, 3, .7));
+            world.add(exitMesh);
+            const core = new THREE.Mesh(new THREE.OctahedronGeometry(.2), new THREE.MeshBasicMaterial({color: COL.exit}));
+            core.position.copy(exitMesh.position);
+            world.add(core)
+        }
+        scene.add(world);
+    }
+
+    /* actors */
+    const player = new THREE.Group();
+    const pBody = new THREE.Mesh(new THREE.SphereGeometry(.3, 32, 20), new THREE.MeshBasicMaterial({color: COL.player}));
+    const pNose = new THREE.Mesh(new THREE.BoxGeometry(.14, .14, .3), new THREE.MeshBasicMaterial({color: 0xffffff}));
+    pNose.position.z = .34;
+    const pHalo = halo(COL.player, 2.4, .7);
+    player.add(pBody, pNose, pHalo);
+    player.position.y = .35;
+    scene.add(player);
+    const pTarget = new THREE.Vector3(), camFocus = new THREE.Vector3();
+    let facingAng = 0, camInit = false;
+
+    const EGEO = {chaser: new THREE.ConeGeometry(.38, .9, 3), patrol: new THREE.OctahedronGeometry(.4)};
+    let enemyMeshes = [];
+
+    function enemyMesh(kind) {
+        const m = new THREE.Mesh(EGEO[kind], new THREE.MeshBasicMaterial({color: COL[kind], transparent: true}));
+        m.userData = {kind, target: new THREE.Vector3()};
+        m.add(halo(COL[kind], 2, .55));
+        scene.add(m);
+        return m
+    }
+
+    function syncEnemies(list) {
+        const free = enemyMeshes.slice(), next = [];
+        for (const e of list) {                                  // match to the nearest unused mesh of the same kind (server sends no ids)
+            const tx = wx(e.x), tz = wz(e.y);
+            let best = null, bd = 9;
+            for (const m of free) {
+                if (m.userData.kind != e.kind) continue;
+                const d = Math.hypot(m.userData.target.x - tx, m.userData.target.z - tz);
+                if (d < bd) {
+                    bd = d;
+                    best = m
+                }
+            }
+            let m = best;
+            if (m) free.splice(free.indexOf(m), 1); else {
+                m = enemyMesh(e.kind);
+                m.position.set(tx, .45, tz)
+            }
+            m.userData.target.set(tx, .45, tz);
+            m.userData.stun = e.stun;
+            m.userData.aggro = e.aggro;
+            next.push(m)
+        }
+        for (const m of free) {
+            scene.remove(m);
+            m.material.dispose()
+        }   // killed enemies
+        enemyMeshes = next;
+    }
+
+    const beamMesh = new THREE.Mesh(GEO.box, new THREE.MeshBasicMaterial({color: COL.beam, transparent: true}));
+    beamMesh.visible = false;
+    scene.add(beamMesh);
+    const beamGlow = new THREE.Mesh(GEO.box, new THREE.MeshBasicMaterial({
+        color: COL.beam,
+        transparent: true,
+        opacity: .3,
+        depthWrite: false
+    }));
+    beamGlow.visible = false;
+    scene.add(beamGlow);
+
+    function onSnapshot() {
+        W = S.width;
+        H = S.height;
+        const key = S.grid.join('');
+        if (key !== gridKey) {
+            gridKey = key;
+            buildWorld(S.grid)
+        }
+        pTarget.set(wx(S.player.x), .35, wz(S.player.y));
+        facingAng = Math.atan2(S.face.x, S.face.y);
+        syncEnemies(S.enemies);
+        const b = S.beam;
+        if (b) {
+            const x1 = wx(b.x1), z1 = wz(b.y1), x2 = wx(b.x2), z2 = wz(b.y2), len = Math.hypot(x2 - x1, z2 - z1);
+            for (const [m, t] of [[beamMesh, .1], [beamGlow, .34]]) {
+                m.visible = true;
+                m.scale.set(Math.max(len, .01), t, t);
+                m.position.set((x1 + x2) / 2, .4, (z1 + z2) / 2);
+                m.rotation.y = -Math.atan2(z2 - z1, x2 - x1)
+            }
+        } else beamMesh.visible = beamGlow.visible = false;
+    }
+
+    /* ---------- loop ---------- */
+    let last = performance.now();
+
+    function frame(now) {
+        const dt = Math.min(.1, (now - last) / 1000);
+        last = now;
+        const k = 1 - Math.exp(-dt * 16);
+        if (S) {
+            player.position.lerp(pTarget, k);
+            let da = facingAng - player.rotation.y;
+            da = Math.atan2(Math.sin(da), Math.cos(da));
+            player.rotation.y += da * k;
+            {
+                const c = S.fx.rev > 0 ? COL.rev : COL.player;
+                pBody.material.color.setHex(c);
+                pHalo.material.color.setHex(c)
+            }
+            player.visible = !(S.invuln && Math.floor(now / 90) % 2);
+            if (!camInit) {
+                player.position.copy(pTarget);
+                camFocus.copy(pTarget);
+                camInit = true
+            }
+            if ($('follow').checked) {
+                camFocus.lerp(player.position, 1 - Math.exp(-dt * 7));
+                camera.position.set(camFocus.x, CAM_UP, camFocus.z + CAM_BACK);
+                camera.lookAt(camFocus.x, 0, camFocus.z)
+            } else fitCamera(dt);
+            const br = .5 + .5 * Math.sin(now / 700);
+            MAT.wallCap.color.setHSL(.53 + .03 * br, 1, .5 + .05 * br);
+            MAT.brkCap.color.setHSL(.86, 1, .5 + .07 * br);   // gentle neon breathing
+            const pulse = .5 + .5 * Math.sin(now / 200);
+            MAT.door.opacity = .22 + .34 * pulse;
+            if (exitMesh) {
+                exitMesh.rotation.x = now / 600;
+                exitMesh.rotation.y = now / 450
+            }
+            for (const m of enemyMeshes) {
+                m.position.lerp(m.userData.target, 1 - Math.exp(-dt * 10));
+                m.rotation.y += dt * (m.userData.aggro ? 5 : 1.5);
+                m.material.opacity = m.userData.stun ? .35 : 1;
+                const s = m.userData.aggro ? 1 + .12 * Math.sin(now / 90) : 1;
+                m.scale.setScalar(s)
+            }
+            $('hud').textContent = `SCORE ${S.score}   TIME ${S.time_left.toFixed(1)}   ${S.fx.rev > 0 ? '[REV] ' : ''}${S.fx.inv > 0 ? '[INV] ' : ''}${S.fx.rapid > 0 ? '[RAPID]' : ''}`;
+        } else { // idle: slow orbit around whatever was last built
+            camera.position.set(Math.sin(now / 4000) * 8, 10, Math.cos(now / 4000) * 8 + 4);
+            camera.lookAt(0, 0, 0)
+        }
+        let text = '';
         if (!S) text = 'Enter a nickname and press START';
         else if (S.status == 'won') text = `EXIT! ${S.score} + time bonus ${S.bonus} = ${S.final}`;
         else if (S.status == 'lost') text = `TIME’S UP — score ${S.score}`;
-        else if (now < msgT) text = msg;
-        if (text) {
-            g.textAlign = 'center';
-            g.font = 'bold 20px monospace';
-            g.fillStyle = '#ffe600';
-            g.shadowColor = '#000';
-            g.shadowBlur = 6;
-            g.fillText(text, cv.width / 2, S && S.status == 'playing' ? 60 : cv.height / 2);
-            g.shadowBlur = 0
-        }
-        requestAnimationFrame(draw)
+        else if (now < msgUntil) text = msgText;
+        $('msg').textContent = text;
+        $('msg').style.top = (S && S.status == 'playing') ? '18%' : '45%';
+        if ($('fxon').checked) composer.render(); else renderer.render(scene, camera);
+        requestAnimationFrame(frame)
     }
 
+    $('go').addEventListener('click', () => {
+        camInit = false;
+        gridKey = ''
+    });
     showLB();
-    requestAnimationFrame(draw);
+    requestAnimationFrame(frame);
 </script>
 </body>
 </html>
